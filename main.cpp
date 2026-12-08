@@ -264,6 +264,38 @@ void thread_stack(int tid, int n, atomic<int>* poppedVals, Stack* stack){
 	bar->arrive_and_wait();
 }
 
+void thread_faststack(int tid, int n, Stack* stack){
+	int i = n*tid;
+	int end = i+n;
+
+	bar->arrive_and_wait();
+	if(tid==0){
+		clock_gettime(CLOCK_MONOTONIC,&startTime);
+	}
+	bar->arrive_and_wait();
+	
+	while(i<end){
+		//pick random number, push if 1, pop if 0
+		if(rand()&1){
+			stack->push(i);
+			i++;
+		}else{
+			stack->pop();
+		}
+	}
+	int val;
+	//once all values are pushed, pop until an empty stack
+	do{
+		val = stack->pop();
+	}while(val!=-1);
+	
+	bar->arrive_and_wait();
+	if(tid==0){
+		clock_gettime(CLOCK_MONOTONIC,&endTime);
+	}
+	bar->arrive_and_wait();
+}
+
 //check if each value appears exactly once 
 bool retrieved_correctly(atomic<int>* vals, int n){
 	/*for(auto val:*vals){cout<<val<<endl;}*/
@@ -277,6 +309,39 @@ bool retrieved_correctly(atomic<int>* vals, int n){
 	}
 	return true;
 }
+
+void thread_fastqueue(int tid, int n, Queue* queue){
+	int i = n*tid;
+	int end = i+n;
+
+	bar->arrive_and_wait();
+	if(tid==0){
+		clock_gettime(CLOCK_MONOTONIC,&startTime);
+	}
+	bar->arrive_and_wait();
+	
+	while(i<end){
+		//pick random number, push if 1, pop if 0
+		if(rand()&1){
+			queue->enqueue(i);
+			i++;
+		}else{
+			queue->dequeue();
+		}
+	}
+	//once all values are pushed, pop until an empty stack
+	int val = 0;
+	do{
+		val = queue->dequeue();
+	}while(val!=-1);
+		
+	bar->arrive_and_wait();
+	if(tid==0){
+		clock_gettime(CLOCK_MONOTONIC,&endTime);
+	}
+	bar->arrive_and_wait();
+}
+
 
 void thread_queue(int tid, int n, atomic<int>* dequeuedVals, Queue* queue){
 	int i = n*tid;
@@ -624,6 +689,30 @@ bool test_stack(int numThreads, Stack* stack, int numItems){
 	return retrieved_correctly(poppedVals, n*numThreads);
 }
 
+bool test_faststack(int numThreads, Stack* stack, int numItems){
+	//initialize values
+	vector<thread*> threads;
+	threads.resize(numThreads);
+	int n = numItems;
+	int total = n*numThreads;
+	
+	//launch threads
+	
+	for(int i=1; i<numThreads; i++){
+		threads[i] = new thread(thread_faststack,i,n,stack);
+	}
+	thread_faststack(0,n,stack); // master also calls thread_stack
+
+	
+	for(size_t i=1; i<numThreads; i++){
+		threads[i]->join();
+		delete threads[i];
+	}
+	
+	return true;
+}
+
+
 bool test_queue(int numThreads, Queue* queue, int numItems){
 	//initialize values
 	vector<thread*> threads;
@@ -651,6 +740,30 @@ bool test_queue(int numThreads, Queue* queue, int numItems){
 	
 	//checks for correctness
 	return retrieved_correctly(dequeuedVals, total);
+}
+
+bool test_fastqueue(int numThreads, Queue* queue, int numItems){
+	//initialize values
+	vector<thread*> threads;
+	threads.resize(numThreads);
+	int n = numItems;
+	int total = n*numThreads;
+	
+	//launch threads
+	
+	for(int i=1; i<numThreads; i++){
+		threads[i] = new thread(thread_fastqueue,i,n,queue);
+	}
+	thread_fastqueue(0,n,queue); // master also calls thread_stack
+
+	
+	for(size_t i=1; i<numThreads; i++){
+		threads[i]->join();
+		delete threads[i];
+	}
+	
+	//checks for correctness
+	return true;
 }
 
 int main(int argc, char* argv[]) {
@@ -726,6 +839,12 @@ int main(int argc, char* argv[]) {
 	}else if(test == "queue"){
 		//random queues and dequeues
 		correct = test_queue(numThreads,queue,numItems);
+	}else if(test == "faststack"){
+		//same as test_stack except doesn't check for correctness
+		correct = test_faststack(numThreads,stack,numItems);
+	}else if(test == "fastqueue"){
+		//same as test_queue except doesn't check for correctness
+		correct = test_fastqueue(numThreads,queue,numItems);
 	}
 	
 	//print time
